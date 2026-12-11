@@ -400,6 +400,104 @@ body{margin:0;padding-top:max(20px,env(safe-area-inset-top,0px));padding-bottom:
 .know-src{font-size:12px;color:var(--muted)}
 .items .code{font-family:var(--f-mono);font-size:11px;color:var(--muted);margin-left:6px}
 
+/* ===== UI改善（2026-12-11）：タップ領域・片手操作・入力まわり =====
+   方針：操作要素は高さ44px前後を確保、入力欄は16px（iOSの自動ズーム防止）、
+   スマホではタブを画面下部に固定して親指で届くようにする。 */
+html{-webkit-text-size-adjust:100%}
+body{-webkit-tap-highlight-color:transparent}
+button,a,label,.chip,.cand,summary{touch-action:manipulation}
+button:active,.chip:active,.seg label:active,.cand:active{transform:scale(.97)}
+button,.chip,.seg label,.cand{transition:transform .08s ease,background-color .15s ease,border-color .15s ease}
+
+/* 入力欄：16px未満だとiOS Safariがフォーカス時に勝手にズームする */
+.text-in,select.text-in,textarea.text-in,.search-row input,.sync-join .text-in,.rpnote{font-size:16px;min-height:46px;padding:11px 12px}
+textarea.text-in{min-height:90px}
+.photo-box textarea{min-height:64px}
+.bm-code{font-size:11px;min-height:0}
+
+/* ボタン・チップ類のタップ領域 */
+.btn{min-height:44px;padding:10px 18px;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.btn.primary{font-size:15px}
+.chip{min-height:40px;padding:8px 14px;display:inline-flex;align-items:center}
+.feel-row{gap:8px}
+.feel-row .feel-l{flex:1 1 100%;margin:0}
+.feel-row .chip{flex:1;justify-content:center;font-size:13.5px;padding:10px 6px}
+.worn-chips .chip{min-height:38px;padding:8px 12px}
+.worn-days .chip{min-height:40px}
+.mini a,.mini button{font-size:12px;padding:7px 12px;min-height:34px;display:inline-flex;align-items:center}
+.shoplinks a,.shoplinks button{font-size:12.5px;padding:8px 13px;min-height:36px;display:inline-flex;align-items:center}
+.chip.on{color:var(--on-indigo)}
+
+/* セグメント選択（天気・移動手段・暖かさなど） */
+.seg{gap:8px}
+.seg label{min-height:42px;padding:9px 16px;display:inline-flex;align-items:center;font-size:14.5px}
+
+/* 気温ステッパー：±ボタンが細くて押しにくかった */
+.stepper button{width:40px;height:48px;font-size:20px}
+.stepper input{height:48px}
+.temps .stepper button{width:32px}
+.temps .stepper input{font-size:19px}
+
+/* 折りたたみ見出し：行全体を押せる高さに */
+.fold>summary{min-height:48px;padding:10px 0;align-items:center}
+.why-fold>summary{padding:12px 0;font-size:14px}
+.more-fields>summary,.bm-help>summary,.shopfold>summary{display:block;padding:10px 0}
+.kfold>summary{min-height:44px;padding:8px 0}
+.gapwhy summary{padding:6px 0}
+.cond-more>summary{font-size:14.5px}
+
+/* チェックボックス行 */
+.checkrow{min-height:44px;padding:6px 0;cursor:pointer}
+.checkrow input{width:20px;height:20px;flex:none}
+.restyle-list label{padding:6px 0;cursor:pointer}
+.restyle-list input{width:18px;height:18px}
+.rpitem{padding:5px 0}
+.rpitem input{width:18px;height:18px;flex:none}
+
+/* スライダーの当たり判定 */
+.range-row input[type=range]{height:36px}
+#body{height:36px;width:100%}
+
+/* クローゼット一覧の編集・削除 */
+.items li{padding:10px 6px 10px 14px}
+.items li .acts{gap:4px}
+.edit,.del{min-height:42px;padding:9px 12px;font-size:13.5px}
+.items .thumb{width:44px;height:44px}
+.cand .thumbs img{width:44px;height:44px}
+.pickrow{padding:8px 0}
+.fix .fix-btn{min-height:40px;padding:8px 12px}
+.fix select{min-height:40px}
+
+/* よく使うボタンを横いっぱいに（押し間違い防止） */
+.wx-row .btn.primary{flex:1}
+.search-row .btn,.trip-row .btn{flex:none}
+.backup .btn{flex:1}
+.photo-box .btns .btn{flex:1}
+.sync-join .btn{min-height:46px}
+.outfit-head .btns{flex:1;justify-content:flex-end}
+.feels span{padding:4px 11px}
+
+/* デスクトップのタブも少し大きく */
+.tabs button{padding:9px 20px;font-size:15px;min-height:42px}
+
+/* スマホ：タブを画面下に固定（片手・親指操作）、ヘッダーはコンパクトに */
+@media (max-width:800px){
+  body{padding-bottom:calc(84px + env(safe-area-inset-bottom,0px))}
+  .top{align-items:center}
+  .brand h1{font-size:24px}
+  .brand .date{font-size:12px}
+  .tabs{position:fixed;left:0;right:0;bottom:0;z-index:50;border-radius:0;gap:0;padding:6px 8px calc(6px + env(safe-area-inset-bottom,0px));
+    background:color-mix(in srgb, var(--surface) 92%, transparent);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+    border-top:1px solid var(--line);box-shadow:0 -4px 16px rgb(0 0 0 / .07)}
+  .tabs button{flex:1;min-height:52px;padding:8px 4px;border-radius:12px;font-size:14.5px;font-weight:700}
+  .tabs button[aria-selected="true"]{background:var(--accent-soft);color:var(--ink);box-shadow:none}
+  .panel{padding:16px}
+  .verdict{padding:18px}
+  .outfit-head .btns .btn{flex:1}
+  .tags{grid-template-columns:minmax(0,1fr)}
+  .gtag .name{font-size:17px}
+  .notes li{padding:12px 14px}
+}
 </style>
 </head>
 <body>
