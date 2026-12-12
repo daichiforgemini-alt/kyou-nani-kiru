@@ -719,6 +719,7 @@ textarea.text-in{min-height:90px}
           <label id="itFitL">サイズ感<select class="text-in" id="itFit"></select></label>
           <label id="itShapeL">パンツの形<select class="text-in" id="itShape"></select></label>
           <label id="itNeckL">首元<select class="text-in" id="itNeck"></select></label>
+          <label id="itLenL">丈感<select class="text-in" id="itLen"></select></label>
         </div>
       </details>
       <label class="checkrow"><input type="checkbox" id="itRain"> 雨の日に強い（撥水・防水）</label>
@@ -898,10 +899,17 @@ const TEXTURES = {raised:"起毛・ざっくり（ツイード・フランネル
 const PATTERNS = {solid:"無地", onepoint:"ワンポイント（小さいロゴ・刺繍）", stripe:"ストライプ・ボーダー", check:"チェック・ヘリンボーン・千鳥", print:"柄・プリント・ジャガード", logo:"大きなロゴ・グラフィック"};
 const FITS = {slim:"細身・ジャスト", regular:"ふつう", loose:"ゆったり", over:"オーバーサイズ"};
 const SHAPES = {slim:"スキニー・スリム", tapered:"テーパード", straight:"ストレート", wide:"ワイド", flare:"フレア"};
+const LENGTHS = {short:"短め", regular:"ふつう", long:"長め"};
 const NECKS = {crew:"クルー・丸首", v:"V・Vゾーン", collar:"襟付き（台襟のあるシャツ・ポロ）", open:"開襟・オープンカラー", turtle:"タートル・ハイネック", hood:"フード", zip:"ジップ・スタンド"};
-const DETAIL_KEYS = {material:MATERIALS, texture:TEXTURES, pattern:PATTERNS, fit:FITS, shape:SHAPES, neck:NECKS};
-const DETAIL_LABEL = {material:"素材", texture:"質感", pattern:"柄", fit:"サイズ感", shape:"パンツの形", neck:"首元"};
-function detailOk(cat, k){ return k==="shape" ? cat==="bottom" : k==="neck" || k==="fit" ? (cat==="top" || cat==="outer") : true; }
+const DETAIL_KEYS = {material:MATERIALS, texture:TEXTURES, pattern:PATTERNS, fit:FITS, shape:SHAPES, neck:NECKS, len:LENGTHS};
+const DETAIL_LABEL = {material:"素材", texture:"質感", pattern:"柄", fit:"サイズ感", shape:"パンツの形", neck:"首元", len:"丈感"};
+function detailOk(cat, k){ return k==="shape" ? cat==="bottom" : k==="len" ? (cat==="top" || cat==="outer" || cat==="bottom") : k==="neck" || k==="fit" ? (cat==="top" || cat==="outer") : true; }
+/* 丈感の推定（登録がなければ名前から）。1=短め 2=ふつう 3=長め */
+function lenOf(i){ if(!i) return 0; if(i.len && LENGTHS[i.len]) return {short:1,regular:2,long:3}[i.len]; const n=i.name||"";
+  if(/ショート|クロップド|ハーフ|くるぶし|短丈/.test(n)) return 1;
+  if(i.cat==="outer" && /コート|ロング|チェスター|トレンチ|ステンカラー|ダッフル|モッズ/.test(n)) return 3;
+  if(/ロング|チュニック|フルレングス/.test(n)) return 3;
+  return 2; }
 /* 色：n=ニュートラル（ベース向き）, l=明るさ 0〜1 */
 const COLORS = {
   white:{n:"白",neutral:true,l:.95}, ivory:{n:"生成り・アイボリー",neutral:true,l:.88}, beige:{n:"ベージュ",neutral:true,l:.78},
@@ -999,6 +1007,11 @@ function judgeOutfit(items, main, mid){
     // Vシルエット：大きいトップス×細いパンツ（肩幅が広いと逆三角形が強すぎる）
     const upperFit = (out0 && out0.fit) || (top0 && top0.fit);
     if(bot0 && ["slim","tapered"].includes(bot0.shape) && ["over","loose"].includes(upperFit)){ pen += .6; tips.push(["シルエット", "大きいトップス×細いパンツで逆三角形（Vシルエット）になっています。上にボリュームを出すなら、パンツもストレートかワイドに。"]); }
+    // 丈感：トップスの裾がアウターより下に出る組み合わせは避ける（2026-12-12 本人指摘）
+    if(top0 && out0 && out0.cat==="outer"){ const lt=lenOf(top0), lo=lenOf(out0);
+      if(lt>lo){ pen += (lt-lo)*0.8; tips.push(["丈感", `「${top0.name}」の裾が「${out0.name}」より下に出やすい組み合わせです。中の服は上着より短い丈にすると、裾の線がそろってきれいに見えます。`]); } }
+    if(out0 && bot0 && lenOf(out0)===3 && lenOf(bot0)===1){ pen += .35; tips.push(["丈感", "長い上着に短い丈のパンツで、丈の線がぶつかりやすい組み合わせです。パンツはフルレングス寄りにすると落ち着きます。"]); }
+    if(top0 && !out0 && bot0 && lenOf(top0)===1 && bot0.shape==="wide"){ pen += .3; tips.push(["丈感", "短いトップスにワイドパンツで、上半身が小さく見えやすい組み合わせです。トップスはふつう丈以上にするとバランスが取れます。"]); }
     // 生地の圧力：起毛とつるっとした光沢を、大きい面積どうしで混ぜない
     const big = [top0, out0, bot0].filter(Boolean), tx = new Set(big.map(i=>i.texture).filter(Boolean));
     if(tx.has("raised") && tx.has("smooth")){ pen += .3; tips.push(["生地", "起毛した生地とつるっとした光沢のある生地が並んでいます。生地の「圧力」をそろえると世界観がまとまります（デニムには、ギャバジンよりツイードや起毛したコットン）。"]); }
@@ -2722,7 +2735,7 @@ function guessAlsoOuter(name){ return LAYER_RE.test(name) && !NOT_LAYER_RE.test(
 const INNER_RE = /Tシャツ|ティーシャツ|ロンT|タンク|カットソー|インナー|^T$/, TEE_RE = /Tシャツ|クルーネックT|VネックT|UネックT|ロンT/;
 function updateOuterRow(){
   const cat = $("itCat").value, top = cat === "top", nm = $("itName").value;
-  $("itFitL").hidden = !detailOk(cat,"fit"); $("itShapeL").hidden = !detailOk(cat,"shape"); $("itNeckL").hidden = !detailOk(cat,"neck");
+  $("itFitL").hidden = !detailOk(cat,"fit"); $("itShapeL").hidden = !detailOk(cat,"shape"); $("itNeckL").hidden = !detailOk(cat,"neck"); $("itLenL").hidden = !detailOk(cat,"len");
   $("itOuterRow").hidden = !top; if(!top) $("itAlsoOuter").checked = false; else if(!$("itAlsoOuter").dataset.touched) $("itAlsoOuter").checked = guessAlsoOuter(nm);
   $("itInnerRow").hidden = !top; if(!top) $("itAlsoInner").checked = false; else if(!$("itAlsoInner").dataset.touched) $("itAlsoInner").checked = INNER_RE.test(nm) && !/ロゴ|グラフィック|プリント/.test(nm);
   $("itAsTopRow").hidden = cat !== "inner"; if(cat !== "inner") $("itAlsoTop").checked = false; else if(!$("itAlsoTop").dataset.touched) $("itAlsoTop").checked = TEE_RE.test(nm);
@@ -3121,7 +3134,7 @@ window.addEventListener("online", ()=>syncNow());
 $("today").textContent = new Date().toLocaleDateString("ja-JP",{year:"numeric",month:"long",day:"numeric",weekday:"short"});
 if(new Date().getHours() >= 18) $("d1").checked = true;   // 夜は明日の服を考える
 fillSelect($("myStyle"), STYLES, "こだわらない（手持ちで組む）"); $("myStyle").options[0].value = "any"; fillSelect($("itStyle"), STYLES); fillSelect($("itStyle2"), STYLES, "なし");
-const DETAIL_IDS = {material:"itMaterial", texture:"itTexture", pattern:"itPattern", fit:"itFit", shape:"itShape", neck:"itNeck"};
+const DETAIL_IDS = {material:"itMaterial", texture:"itTexture", pattern:"itPattern", fit:"itFit", shape:"itShape", neck:"itNeck", len:"itLen"};
 Object.entries(DETAIL_IDS).forEach(([k,id])=>fillSelect($(id), DETAIL_KEYS[k], "わからない")); fillSelect($("itDress"), DRESS, "おまかせ（系統から）"); fillSelect($("itColor"), COLORS, "わからない・その他");
 applyPrefs(); updateWarmHint(); updateGuess(); renderAll(); renderKnow();
 if(loc){ $("place").textContent = loc.name || "現在地"; const c = LS.get("kn.fc", null); if(c){ forecast = c; applyForecast(); } loadForecast(); }
