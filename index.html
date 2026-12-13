@@ -723,6 +723,7 @@ textarea.text-in{min-height:90px}
         </div>
       </details>
       <label class="checkrow"><input type="checkbox" id="itRain"> 雨の日に強い（撥水・防水）</label>
+        <label class="checkrow"><input type="checkbox" id="itNoUse"> 登録だけして、コーディネートには使わない</label>
       <label class="checkrow" id="itOuterRow"><input type="checkbox" id="itAlsoOuter"> 前を開けて羽織れる（中にヘンリーネックなどのカットソーも合わせる）</label>
       <label class="checkrow" id="itInnerRow"><input type="checkbox" id="itAlsoInner"> 中に着られる（シャツやニットの下のTシャツ・タンクトップなど）</label>
       <label class="checkrow" id="itAsTopRow"><input type="checkbox" id="itAlsoTop"> トップスとしても着る（Tシャツ型のヒートテックなど）</label>
@@ -1711,8 +1712,8 @@ function rememberOutfit(outfit){
   LS.set("kn.hist", hist);
 }
 function cands(cat, need, rain){
-  const items = activeCloset().filter(i=>i.cat===cat || (cat==="outer" && i.cat==="top" && i.alsoOuter && i.warmth >= 3 && !/シャツ/.test(i.name||"")) ||   // ジップパーカーなど厚手の羽織りは上着にもなる（シャツは上着にしない）
-    (cat==="top" && i.cat==="inner" && i.alsoTop && need >= 2));   // ヒートテックTを1枚で着るのは涼しい日だけ
+  const items = activeCloset().filter(i=>!i.noUse && (i.cat===cat || (cat==="outer" && i.cat==="top" && i.alsoOuter && i.warmth >= 3 && !/シャツ/.test(i.name||"")) ||   // ジップパーカーなど厚手の羽織りは上着にもなる（シャツは上着にしない）
+    (cat==="top" && i.cat==="inner" && i.alsoTop && need >= 2)));   // ヒートテックTを1枚で着るのは涼しい日だけ
   if(!items.length || !need) return [null];
   // 暖かさは±1までなら「ほぼ合っている」として軽く見る（服の厚さだけで選ばれないように）。
   // それより外れると重くし、寒い側に外れるほうを厚手側より重く見る
@@ -1745,7 +1746,7 @@ function pickOutfit(r){
   const isPull = i => !!i && i.cat==="top" && i.warmth >= 3 && !i.alsoOuter && !isTee(i) && !isShirt(i) && !["hood","turtle","collar","open"].includes(i.neck) && !/フーディ|パーカー|タートル|ハイネック|襟|ポロ/.test(i.name||"");
   const wv = i => Math.max(1, i.warmth);
   const midNeed = r.topNeed <= 1 ? 0 : r.topNeed === 2 ? 1 : 2;   // 中の服のめやす：暑い日はタンクトップ、ふつうはTシャツ、涼しい日は長袖
-  const tops = activeCloset().filter(i=>i.cat==="top");
+  const tops = activeCloset().filter(i=>i.cat==="top" && !i.noUse);
   const innerList = r.innerNeed ? cands("inner", r.innerNeed, false) : [null];
   const outerList = cands("outer", r.outerNeed, r.rain);
   // 羽織りが薄手でいい日（持ち歩きの日・薄手の羽織りの日）は、上着なしも選べる。下で、トップスの厚さが足りるかを見て点を引く
@@ -1805,7 +1806,7 @@ function pickOutfit(r){
 /* バッグ：シルエットを見せる服（ジャケット・コート、きれいめ・トラッド・モードの日）には手持ち。ボディバッグの斜めがけは合いにくい */
 const BODYBAG_RE = /ボディ|ウエスト|サコッシュ|ショルダー|斜めがけ|メッセンジャー|リュック|バックパック|デイパック/, HANDBAG_RE = /トート|クラッチ|ハンド|ブリーフ|手持ち|ボストン/;
 function pickBag(c, r, st){
-  const bags = activeCloset().filter(i=>i.cat==="bag"); if(!bags.length) return {i:null, why:""};
+  const bags = activeCloset().filter(i=>i.cat==="bag" && !i.noUse); if(!bags.length) return {i:null, why:""};
   const o = c.items[1], dressy = (o && /ジャケット|テーラード|チェスター|コート/.test(o.name||"")) || ["kirei","trad","mode"].includes(st);
   let best = null, bs = Infinity;
   bags.forEach(b=>{ let sc = itemDist(st, b)*0.5 + dayJitter(b) + recentPenalty(b)*0.5;
@@ -1817,7 +1818,7 @@ function pickBag(c, r, st){
 }
 /* ベルト：靴の色とそろえる（体のどこを見ても視線が顔に戻る）。黒とチャコール、茶系どうしは同じ色として見る */
 function pickBelt(c, r, st){
-  const belts = activeCloset().filter(i=>i.cat==="belt"); const shoes = c.items[3], bottom = c.items[2];
+  const belts = activeCloset().filter(i=>i.cat==="belt" && !i.noUse); const shoes = c.items[3], bottom = c.items[2];
   if(!belts.length || !bottom) return {i:null, why:""};
   const fam = col => ["black","charcoal"].includes(col) ? "dark" : ["brown","beige","khaki"].includes(col) ? "brown" : col || "";
   const sf = shoes ? fam(colorOf(shoes)) : "";
@@ -1828,7 +1829,7 @@ function pickBelt(c, r, st){
 }
 /* 小物：顔も体も情報量が控えめなので、細いアクセやメガネで少し情報を足す。帽子は基本なしでよく、トラッドの日だけハットも。マフラーは寒い日だけ */
 function pickAcc(c, r, st){
-  const accs = activeCloset().filter(i=>i.cat==="acc" && !/ベルト/.test(i.name||"")
+  const accs = activeCloset().filter(i=>!i.noUse && i.cat==="acc" && !/ベルト/.test(i.name||"")
     && (!/ハット|キャップ|帽子|ビーニー|キャスケット|ベレー/.test(i.name||"") || (st === "trad" && /ハット|キャスケット/.test(i.name||"") && !/ロングブリム/.test(i.name||"")))
     && (!/マフラー|ストール|手袋|グローブ/.test(i.name||"") || r.outerNeed >= 4));
   if(!accs.length) return {i:null, why:""};
@@ -2011,7 +2012,7 @@ function renderCloset(){
       const ul = el("ul","items");
       items.forEach(it=>{
         const li = el("li");
-        const nm = el("span","nm",it.name); if(it.rain) nm.appendChild(el("span","rain","雨OK")); if(it.cat==="top" && it.alsoOuter) nm.appendChild(el("span","rain","羽織りOK")); if(it.cat==="top" && it.alsoInner) nm.appendChild(el("span","rain","中に着られる")); if(it.cat==="inner" && it.alsoTop) nm.appendChild(el("span","rain","トップスOK"));
+        const nm = el("span","nm",it.name); if(it.noUse) nm.appendChild(el("span","rain","コーデ対象外")); if(it.rain) nm.appendChild(el("span","rain","雨OK")); if(it.cat==="top" && it.alsoOuter) nm.appendChild(el("span","rain","羽織りOK")); if(it.cat==="top" && it.alsoInner) nm.appendChild(el("span","rain","中に着られる")); if(it.cat==="inner" && it.alsoTop) nm.appendChild(el("span","rain","トップスOK"));
         const c0 = colorOf(it), meta = el("span","meta"); if(!NOWARM[it.cat]) meta.appendChild(dots(it.warmth));
         meta.appendChild(el("span","attr", styleLabel(it) + (c0 ? "・" + COLORS[c0].n : "") + (it.style ? "" : "（推定）"))); if(it.code) meta.appendChild(el("span","code",it.code)); nm.appendChild(meta);
         if(it.img){ const row = el("span","nmrow"); const im = el("img","thumb"); im.src = it.img; im.alt = ""; row.appendChild(im); row.appendChild(nm); li.appendChild(row); }
@@ -2055,6 +2056,7 @@ function renderCloset(){
             const flag = (key, label)=>{ const lb = el("label","checkrow fix-check"); const cb = el("input"); cb.type = "checkbox"; cb.checked = !!t[key];
               cb.addEventListener("change", ()=>{ if(cb.checked) t[key] = true; else delete t[key]; persist(); renderAll(); });
               lb.appendChild(cb); lb.appendChild(document.createTextNode(" " + label)); fx.appendChild(lb); };
+            flag("noUse", "登録だけして、コーディネートには使わない");
             if(t.cat === "top"){ flag("alsoOuter", "前を開けて羽織れる"); flag("alsoInner", "中に着られる"); }
             if(t.cat === "inner") flag("alsoTop", "トップスとしても着る");
             li.appendChild(fx); ni.focus();
@@ -2260,7 +2262,7 @@ function renderGap(){
 }
 /* もういらない服：真冬〜真夏・雨の日の、点の近いコーデ候補（各最大200通り）を作り、一度も出てこない服を挙げる */
 let unusedCache = null, unusedBusy = false;
-function closetSig(){ return (closet||[]).map(i=>i.id + ":" + i.cat + ":" + i.warmth + ":" + (i.style||"") + ":" + (i.style2||"") + ":" + (i.dress||"") + ":" + (i.color||"") + ":" + (i.alsoOuter?1:0) + (i.alsoInner?1:0)).join("|") + "|" + (prefs.style||""); }
+function closetSig(){ return (closet||[]).map(i=>i.id + ":" + i.cat + ":" + i.warmth + ":" + (i.style||"") + ":" + (i.style2||"") + ":" + (i.dress||"") + ":" + (i.color||"") + ":" + (i.alsoOuter?1:0) + (i.alsoInner?1:0) + (i.noUse?2:0)).join("|") + "|" + (prefs.style||""); }
 function renderUnused(ub){
   ub = ub || $("unusedBox"); if(!ub) return; ub.textContent = "";
   if(usingSample()) return;
@@ -2294,7 +2296,7 @@ async function findUnused(){
   let R; try{ R = rotationSim(); }catch(e){ console.warn("findUnused", e); unusedBusy = false; renderUnused(); return; }
   const count = R.uses;
   const main = "kirei";   // 手放す・買う判断は、毎日のコーデの設定ではなく世界観（きれいめが軸）で
-  const list = (closet||[]).filter(i=>["top","outer","bottom","shoes"].includes(i.cat) && !count[i.id] && !isWhiteTee(i)).map(i=>{
+  const list = (closet||[]).filter(i=>["top","outer","bottom","shoes"].includes(i.cat) && !i.noUse && !count[i.id] && !isWhiteTee(i)).map(i=>{
     const why = [];
     if(itemDist(main, i) >= 2) why.push(STYLES[main].replace(/（.*）/,"") + "から遠い系統（" + styleLabel(i) + "）で、ほかの服と組みにくい。");
     const twin = (closet||[]).find(o=>o !== i && o.cat === i.cat && colorOf(o) === colorOf(i) && Math.abs((o.warmth||0) - (i.warmth||0)) <= 1 && count[o.id]);
@@ -2417,7 +2419,7 @@ async function outfitGaps(opt){ const quick = opt && opt.sync;   // quick：区�
   issues.forEach((v, k)=>inSeason(v.conds) && trouble.push(seasonTag(v.conds) + k + "：" + v.conds.join("、") + (v.ex ? "（" + v.ex + "）" : "")));
   depend.forEach((v, i)=>{ if(v.length >= 3 && inSeason(v)) trouble.push(seasonTag(v) + `1着に頼りすぎ：「${i.name}」（${catName(i)}）が${v.length}通りの天気で、上位の候補のほとんどに出る（替えになる${catName(i)}が少ない。${v.join("、")}）`); });
   tips.forEach((v, k)=>{ if(v.length >= 2 && inSeason(v)) trouble.push(seasonTag(v) + `よく出る注意「${k}」：${v.length}通りの天気で（${v.join("、")}）`); });
-  const unused = (activeCloset()||[]).filter(i=>["top","outer","bottom","shoes"].includes(i.cat) && !R.uses[i.id] && !isWhiteTee(i)).map(i=>i.name);
+  const unused = (activeCloset()||[]).filter(i=>["top","outer","bottom","shoes"].includes(i.cat) && !i.noUse && !R.uses[i.id] && !isWhiteTee(i)).map(i=>i.name);
   if(unused.length) trouble.push("洗濯の間隔で1年ぶん回しても選ばれない服（要らないかも）：" + unused.slice(0,10).map(x=>"「" + x + "」").join(""));
   const check = knowCheck();
   const groups = [...new Set(check.map(c=>c.st))];
@@ -2508,7 +2510,7 @@ function knowledgeText(){ const w = worldText();
     + KNOWLEDGE.map(sec=>"■" + sec.h + "\n" + sec.li.map(t=>"・" + t).join("\n")).join("\n"); }
 function closetText(){ return (closet||[]).map(closetLine).join("\n"); }
 function closetLine(i){
-  { const c = colorOf(i); const fl = [i.alsoOuter && "羽織りOK", i.alsoInner && "中に着られる", i.alsoTop && "トップスOK", i.rain && "撥水"].filter(Boolean).join("・");
+  { const c = colorOf(i); const fl = [i.alsoOuter && "羽織りOK", i.alsoInner && "中に着られる", i.alsoTop && "トップスOK", i.rain && "撥水", i.noUse && "コーデ対象外（登録のみ）"].filter(Boolean).join("・");
     const dt = Object.keys(DETAIL_KEYS).filter(k=>i[k] && DETAIL_KEYS[k][i[k]]).map(k=>DETAIL_LABEL[k] + ":" + DETAIL_KEYS[k][i[k]].replace(/（.*）/,"")).join("、");
     return `- [${CATS[i.cat]||i.cat}] ${i.name}（系統:${styleLabel(i)}、色:${c ? COLORS[c].n : "不明"}、暖かさ${i.warmth}、きれいめ度${dressOf(i)}${dt ? "、" + dt : ""}${fl ? "、" + fl : ""}）`; }
 }
@@ -2962,6 +2964,7 @@ $("addForm").addEventListener("submit", e=>{
   const name = $("itName").value.trim(); if(!name) return;
   const item = {id:"i"+Date.now().toString(36)+Math.random().toString(36).slice(2,6), cat:$("itCat").value, name, warmth:NOWARM[$("itCat").value] ? 1 : +document.querySelector('input[name=warm]:checked').value};
   if($("itRain").checked) item.rain = true;
+  if($("itNoUse").checked) item.noUse = true;
   if(item.cat === "top" && $("itAlsoOuter").checked) item.alsoOuter = true;
   if(item.cat === "top" && $("itAlsoInner").checked) item.alsoInner = true;
   if(item.cat === "inner" && $("itAlsoTop").checked) item.alsoTop = true;
@@ -2974,7 +2977,7 @@ $("addForm").addEventListener("submit", e=>{
   if(photoThumb) item.img = photoThumb;
   closet = (closet || []).concat(item);
   photoThumb = null; lastBig = null; $("photoRes").hidden = true; $("photoRetry").hidden = true; $("photoHint").value = ""; $("pageUrl").value = "";
-  $("itName").value = ""; $("itRain").checked = false; $("itCode").value = ""; $("itStyle2").value = ""; $("itDress").value = ""; Object.values(DETAIL_IDS).forEach(id=>{ $(id).value = ""; }); delete $("itAlsoOuter").dataset.touched; $("itAlsoOuter").checked = false; delete $("itAlsoInner").dataset.touched; $("itAlsoInner").checked = false; delete $("itAlsoTop").dataset.touched; $("itAlsoTop").checked = false; updateOuterRow(); $("itName").focus();
+  $("itName").value = ""; $("itRain").checked = false; $("itNoUse").checked = false; $("itCode").value = ""; $("itStyle2").value = ""; $("itDress").value = ""; Object.values(DETAIL_IDS).forEach(id=>{ $(id).value = ""; }); delete $("itAlsoOuter").dataset.touched; $("itAlsoOuter").checked = false; delete $("itAlsoInner").dataset.touched; $("itAlsoInner").checked = false; delete $("itAlsoTop").dataset.touched; $("itAlsoTop").checked = false; updateOuterRow(); $("itName").focus();
   delete $("itStyle").dataset.touched; delete $("itColor").dataset.touched; updateGuess();
   persist(); renderAll();
 });
