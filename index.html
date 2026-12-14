@@ -958,6 +958,16 @@ function guessColor(name){
   for(const [k,ws] of COLOR_WORDS) if(ws.some(w=>name.includes(w))) return k;
   return "";
 }
+/* 詳細項目の推定：登録がなければ名前から推定する（詳細は未登録の服が多いため、採点で使えるように） */
+function guessDetail(i,k){ const n=i.name||"";
+  if(k==="pattern"){ if(/ボーダー|ストライプ/.test(n)) return "stripe"; if(/チェック|千鳥|ヘリンボーン/.test(n)) return "check"; if(/ロゴ|グラフィック/.test(n)) return "logo"; if(/柄|プリント|ジャガード|花柄/.test(n)) return "print"; if(/ワンポイント|刺繍/.test(n)) return "onepoint"; return "solid"; }
+  if(k==="fit"){ if(/オーバーサイズ|ビッグシルエット/.test(n)) return "over"; if(/ワイド|ルーズ|ゆったり|リラックス/.test(n)) return "loose"; if(/スリム|タイト|スキニー/.test(n)) return "slim"; return "regular"; }
+  if(k==="shape"){ if(/ワイド/.test(n)) return "wide"; if(/フレア|ブーツカット/.test(n)) return "flare"; if(/テーパード/.test(n)) return "tapered"; if(/スキニー|スリム/.test(n)) return "slim"; if(/ストレート/.test(n)) return "straight"; if(/スラックス/.test(n)) return "tapered"; if(/カーゴ|チノ|デニム|ジーンズ/.test(n)) return "straight"; return ""; }
+  if(k==="neck"){ if(/パーカー|フーディ|フード/.test(n)) return "hood"; if(/タートル|ハイネック|モックネック/.test(n)) return "turtle"; if(/開襟|オープンカラー|アロハ/.test(n)) return "open"; if(/ポロ|ボタンダウン|オックスフォード/.test(n)) return "collar"; if(/シャツ/.test(n) && !/Tシャツ|スウェット/.test(n)) return "collar"; if(/Vネック/.test(n)) return "v"; if(/ジップ|スタンドカラー/.test(n)) return "zip"; return "crew"; }
+  if(k==="texture"){ if(/コーデュロイ|フランネル|ツイード|ローゲージ|起毛|フリース|モヘア|シェットランド/.test(n)) return "raised"; if(/サテン|レザー|ナイロン|とろみ|光沢|フェイクレザー/.test(n)) return "smooth"; if(/ニット|セーター|カーディガン/.test(n)) return "raised"; return "plain"; }
+  if(k==="material"){ if(/カシミヤ/.test(n)) return "cashmere"; if(/ウール|メリノ/.test(n)) return "wool"; if(/リネン|麻/.test(n)) return "linen"; if(/レザー|革/.test(n)) return "leather"; if(/スエード/.test(n)) return "suede"; if(/ナイロン/.test(n)) return "nylon"; if(/ポリエステル/.test(n)) return "poly"; if(/フリース/.test(n)) return "fleece"; return ""; }
+  return ""; }
+function det(i,k){ return (i && i[k]) ? i[k] : guessDetail(i||{},k); }
 function styleOf(i){ return (i.style && STYLES[i.style]) ? i.style : guessStyle(i.name||""); }
 function colorOf(i){ return (i.color && COLORS[i.color]) ? i.color : guessColor(i.name||""); }
 function style2Of(i){ return (i.style2 && STYLES[i.style2] && i.style2 !== styleOf(i)) ? i.style2 : null; }
@@ -997,30 +1007,30 @@ function judgeOutfit(items, main, mid){
   // 色：差し色は1色まで、テーマカラーの中で
   const cols = present.map(colorOf);
   const chroma = [...new Set(cols.filter(c=>c && c!=="multi" && !COLORS[c].neutral))];
-  const isPat = i => i.pattern ? ["stripe","check","print","logo"].includes(i.pattern) : colorOf(i)==="multi";
+  const isPat = i => ["stripe","check","print","logo"].includes(det(i,"pattern")) || colorOf(i)==="multi";
   const pats = present.filter(isPat).length;
   pen += Math.max(0, chroma.length-1)*0.9 + Math.max(0, pats-1)*0.9;
   if(pats>1) tips.push(["柄", "柄物が2点以上あります。柄は色より情報量が多いので、基本は1コーデに1点。強い柄を2つ同時に見せると、どこを見ればいいか分からなくなります。"]);
   { const top0 = items[0], out0 = items[1], bot0 = items[2];
     // 首元に大きなロゴ（羽織りで隠れないとき）
-    if(top0 && top0.pattern==="logo" && !(out0 && out0.cat==="outer")){ pen += .3; tips.push(["ロゴ", "首元に近い大きなロゴは、顔より目立って顔の印象を消しやすい。羽織りを重ねるか、無地のトップスに。"]); }
-    if(present.filter(i=>i.pattern==="logo").length >= 2){ pen += .4; tips.push(["ロゴ", "ロゴものが2点あります。ロゴは所属の記号なので、違うブランドのロゴは同時に使わない。"]); }
+    if(top0 && det(top0,"pattern")==="logo" && !(out0 && out0.cat==="outer")){ pen += .3; tips.push(["ロゴ", "首元に近い大きなロゴは、顔より目立って顔の印象を消しやすい。羽織りを重ねるか、無地のトップスに。"]); }
+    if(present.filter(i=>det(i,"pattern")==="logo").length >= 2){ pen += .4; tips.push(["ロゴ", "ロゴものが2点あります。ロゴは所属の記号なので、違うブランドのロゴは同時に使わない。"]); }
     // Vシルエット：大きいトップス×細いパンツ（肩幅が広いと逆三角形が強すぎる）
-    const upperFit = (out0 && out0.fit) || (top0 && top0.fit);
-    if(bot0 && ["slim","tapered"].includes(bot0.shape) && ["over","loose"].includes(upperFit)){ pen += .6; tips.push(["シルエット", "大きいトップス×細いパンツで逆三角形（Vシルエット）になっています。上にボリュームを出すなら、パンツもストレートかワイドに。"]); }
+    const upperFit = det(out0||top0,"fit");
+    if(bot0 && ["slim","tapered"].includes(det(bot0,"shape")) && ["over","loose"].includes(upperFit)){ pen += .6; tips.push(["シルエット", "大きいトップス×細いパンツで逆三角形（Vシルエット）になっています。上にボリュームを出すなら、パンツもストレートかワイドに。"]); }
     // 丈感：トップスの裾がアウターより下に出る組み合わせは避ける（2026-12-12 本人指摘）
     if(top0 && out0 && out0.cat==="outer"){ const lt=lenOf(top0), lo=lenOf(out0);
       if(lt>lo){ pen += (lt-lo)*0.8; tips.push(["丈感", `「${top0.name}」の裾が「${out0.name}」より下に出やすい組み合わせです。中の服は上着より短い丈にすると、裾の線がそろってきれいに見えます。`]); } }
     if(out0 && bot0 && lenOf(out0)===3 && lenOf(bot0)===1){ pen += .35; tips.push(["丈感", "長い上着に短い丈のパンツで、丈の線がぶつかりやすい組み合わせです。パンツはフルレングス寄りにすると落ち着きます。"]); }
-    if(top0 && !out0 && bot0 && lenOf(top0)===1 && bot0.shape==="wide"){ pen += .3; tips.push(["丈感", "短いトップスにワイドパンツで、上半身が小さく見えやすい組み合わせです。トップスはふつう丈以上にするとバランスが取れます。"]); }
+    if(top0 && !out0 && bot0 && lenOf(top0)===1 && det(bot0,"shape")==="wide"){ pen += .3; tips.push(["丈感", "短いトップスにワイドパンツで、上半身が小さく見えやすい組み合わせです。トップスはふつう丈以上にするとバランスが取れます。"]); }
     // 生地の圧力：起毛とつるっとした光沢を、大きい面積どうしで混ぜない
-    const big = [top0, out0, bot0].filter(Boolean), tx = new Set(big.map(i=>i.texture).filter(Boolean));
+    const big = [top0, out0, bot0].filter(Boolean), tx = new Set(big.map(i=>det(i,"texture")).filter(Boolean));
     if(tx.has("raised") && tx.has("smooth")){ pen += .3; tips.push(["生地", "起毛した生地とつるっとした光沢のある生地が並んでいます。生地の「圧力」をそろえると世界観がまとまります（デニムには、ギャバジンよりツイードや起毛したコットン）。"]); }
     // 全身が世界観の弱いベーシックな服だけだと埋もれる → 世界観のある服を1つ足す
     { const vis4 = present.filter(i=>i.cat!=="inner"); if(vis4.length >= 3 && vis4.every(i=>styleOf(i)==="basic")){ pen += .15; tips.push(["世界観", "全部がベーシックな定番の服です。全身を世界観の弱い服でそろえると埋もれやすいので、世界観のある服を1つ足すと印象が残ります。"]); } }
     // 全身黒：色の武器を捨てた状態なので、素材や光沢で差がないと「ただの黒」になる
     { const vis4 = present.filter(i=>i.cat!=="inner"); const dark = vis4.filter(i=>["black","charcoal"].includes(colorOf(i)));
-      if(vis4.length >= 3 && dark.length === vis4.length){ const txs = new Set(vis4.map(i=>i.texture).filter(Boolean));
+      if(vis4.length >= 3 && dark.length === vis4.length){ const txs = new Set(vis4.map(i=>det(i,"texture")).filter(Boolean));
         if(txs.size < 2){ pen += .2; tips.push(["全身黒", "全身が黒です。シルエット・素材・光沢で差を作らないと「ただの黒」になります。ツヤのある靴や、起毛した生地を1点入れると締まります。"]); }
         else tips.push(["全身黒", "全身黒ですが、生地の質感に差があるので単調になりにくい組み合わせです。顔まわりが目立つので、首元を整えると決まります。"]); } }
     // 生地の厚さは内側から外側へ均等に上げる（厚いアウターの下に薄いシャツ、は負ける）
@@ -1038,9 +1048,9 @@ function judgeOutfit(items, main, mid){
         const mono = (L[0]-L[1])*(L[1]-L[2]) > 0;
         if(lay.some(c=>!COLORS[c].neutral) || !mono){ pen += .3; tips.push(["重ね着の色", "色の違う服を3枚重ねていて、コントラストの線が多くなっています。どこを見ればいいか分かりにくいので、中の服を上着かトップスと同じ色にするか、色を内側から外側へ段階的に変えると、視線が胸元から顔に向かいます。"]); } } }
     // トラッドの日の首元（フード・開襟は首元の高さが崩れる）
-    if(main==="trad" && top0 && ["hood","open"].includes(top0.neck)){ pen += .4; tips.push(["首元", "トラッドの日は、フードや開襟シャツだと首元の高さのバランスが崩れます。クルーネックかシャツに。"]); }
+    if(main==="trad" && top0 && ["hood","open"].includes(det(top0,"neck"))){ pen += .4; tips.push(["首元", "トラッドの日は、フードや開襟シャツだと首元の高さのバランスが崩れます。クルーネックかシャツに。"]); }
     // モードの日の機能ディテール（ドローコードなど）
-    if(main==="mode" && big.some(i=>/ドローコード/.test(i.name||"") || i.neck==="hood")){ pen += .3; tips.push(["ディテール", "モードの日に、ドローコードやフードなど機能を感じるディテールが入っています。モードは機能を削ぎ落とした形で、黒とシルエットで見せるのが基本です。"]); }
+    if(main==="mode" && big.some(i=>/ドローコード/.test(i.name||"") || det(i,"neck")==="hood")){ pen += .3; tips.push(["ディテール", "モードの日に、ドローコードやフードなど機能を感じるディテールが入っています。モードは機能を削ぎ落とした形で、黒とシルエットで見せるのが基本です。"]); }
   }
   const offTheme = chroma.filter(c=>(OFF_THEME[main]||[]).includes(c));
   pen += offTheme.length*0.5;
@@ -1066,6 +1076,18 @@ function judgeOutfit(items, main, mid){
   const face = outer || top;
   if(face && colorOf(face) && !COLORS[colorOf(face)].neutral && ["red","yellow","orange","blue","multi"].includes(colorOf(face))){
     pen += .3; tips.push(["顔まわり", "鮮やかな色が首元の近くにあります。顔より目立つと「色の人」に見えやすいので、ネックレスや黒い小物で視線の中継点を作ると顔に視線が戻ります。"]);
+  }
+    // おしゃれな組み合わせへの加点（減点の逆）：定番の好相性・サンドイッチ・トーン統一・Iライン
+  { const topC = colorOf(top||{}), botC = colorOf(bottom||{}), shoeC = colorOf(items[3]||{}), outC = colorOf(outer||{});
+    const pair = (a,b)=> (topC===a&&botC===b)||(topC===b&&botC===a);
+    if(pair("navy","brown")||pair("navy","beige")||pair("black","gray")||pair("charcoal","black")||pair("white","navy")||pair("ivory","brown")||pair("khaki","white")||pair("indigo","white")){ pen -= .25; why.push(["配色","定番の好相性の配色です。色同士が喧嘩せず、顔まわりに視線が残ります。"]); }
+    if(shoeC && topC && shoeC===topC && botC && botC!==topC){ pen -= .2; why.push(["サンドイッチ","トップスと靴の色がそろい、パンツを挟むサンドイッチ配色になっています。上下がつながって見えます。"]); }
+    if(outC && shoeC && outC===shoeC && botC && botC!==outC){ pen -= .15; why.push(["サンドイッチ","上着と靴の色がそろっています。視線が上下に流れて、縦のラインが出ます。"]); }
+    const visC = [topC,outC,botC].filter(Boolean);
+    if(visC.length>=2 && new Set(visC).size===1 && visC[0]!=="multi"){ pen -= .15; why.push(["ワントーン","上下が同じ色のワントーンです。素材や丈の差で単調さを消すと決まります。"]); }
+    if(bottom && ["slim","tapered","straight"].includes(det(bottom,"shape")) && top && lenOf(top)<=2 && (!outer || lenOf(outer)<=2)){ pen -= .15; why.push(["Iライン","細めのパンツに丈の短い上半身で、縦のIラインができています。165cmではこの縦の線が効きます。"]); }
+    const acc = present.filter(i=>["bag","accessory","belt"].includes(i.cat) && colorOf(i) && !COLORS[colorOf(i)].neutral);
+    if(acc.length===1 && chroma.length===1){ pen -= .1; why.push(["差し色","差し色が小物1点だけに入っています。顔の近くに小さく置くのが一番効く使い方です。"]); }
   }
   return {pen, why, tips};
 }
