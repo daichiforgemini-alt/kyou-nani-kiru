@@ -1734,19 +1734,22 @@ function rememberOutfit(outfit){
   LS.set("kn.hist", hist);
 }
 function cands(cat, need, rain){
-  const items = activeCloset().filter(i=>!i.noUse && i.cat===cat);   // カテゴリは厳密に分ける（アウターがトップス枠・トップスがアウター枠に入らない）   // ジップパーカーなど厚手の羽織りは上着にもなる（シャツは上着にしない）
+  const cross = i => cat==="outer" ? (i.cat==="top" && i.alsoOuter && i.warmth >= 2 && need <= 2)
+                   : cat==="top"   ? (i.cat==="outer" && i.warmth <= 2 && need >= 3) : false;
+  const items = activeCloset().filter(i=>!i.noUse && (i.cat===cat || cross(i)));
 
   if(!items.length || !need) return [null];
   // 暖かさは±1までなら「ほぼ合っている」として軽く見る（服の厚さだけで選ばれないように）。
   // それより外れると重くし、寒い側に外れるほうを厚手側より重く見る
   
   // ・パンツは厚い側に+1まで自由（少し厚いパンツは問題になりにくい）
-  const score = i => { const d = (cat==="top" ? Math.max(1, i.warmth) : i.warmth) - need; let base;   // タンクトップ（0）も1枚で着るときは半袖と同じ扱い
-    if(cat==="top" && d < 0) base = d === -1 && i.warmth >= 2 ? 0.4 : -d*1.5;   // 長袖（シャツ・ロンT）は1段薄くても上着で補える。半袖は甘くしない
-    else if(cat==="inner") base = Math.abs(d)*0.6 + (i.cat==="inner" ? 0 : 2.5);   // インナーは必要な厚さにきっちり。冷える日はふつうのTシャツより発熱インナーを優先
+  const eff = i => cat==="top" && i.cat==="outer" ? i.warmth + 1 : Math.max(cat==="top" ? 1 : 0, i.warmth);
+  const score = i => { const d = eff(i) - need; let base;
+    if(cat==="top" && d < 0) base = d === -1 && eff(i) >= 2 ? 0.4 : -d*1.5;
+    else if(cat==="inner") base = Math.abs(d)*0.6 + (i.cat==="inner" ? 0 : 2.5);
     else if(cat==="bottom") base = d >= 0 && d <= 1 ? d*0.05 : d === -1 ? 0.6 : d < 0 ? 0.6 + (-d-1)*2.2 : 0.2 + (d-1)*1.6;
     else base = Math.abs(d) <= 1 ? Math.abs(d)*0.15 : d < 0 ? 0.3 + (-d-1)*2.2 : 0.3 + (d-1)*1.6;
-    return base + (rain ? (i.rain ? -0.6 : 0.6) : 0); };
+    return base + (i.cat!==cat ? 0.3 : 0) + (rain ? (i.rain ? -0.6 : 0.6) : 0); };
   const best = Math.min(...items.map(score));
   const order = i => score(i) + recentPenalty(i) + dayJitter(i);
   return items.filter(i => score(i) <= best + 1.3).sort((a,b)=>order(a)-order(b)).slice(0, cat==="top" || cat==="outer" ? 14 : 10).map(i=>({i, w:score(i)}));   // トップス・羽織りは候補を多めに（シャツがニットやスウェットに押し出されないように）
@@ -1754,7 +1757,7 @@ function cands(cat, need, rain){
 /* トップスと羽織りは、1枚ずつではなく重ねた合計の暖かさで見る（薄手のシャツ＋暖かいコート、のような組み合わせを認める） */
 function layerPen(items, r){
   const t = items[0], o = items[1]; if(!t || !o || !r.outerNeed) return 0;
-  const d = (Math.max(1, t.warmth) + o.warmth) - (r.topNeed + r.outerNeed);
+  const d = (Math.max(1, t.warmth) + (t.cat==="outer" ? 1 : 0) + o.warmth) - (r.topNeed + r.outerNeed);
   // めやすとの差は ±1 まで。同じ気温で合計の暖かさが大きくばらつかないように、それより外れると強く減点する
   return d === 0 ? 0 : Math.abs(d) === 1 ? 0.25 : d < 0 ? 0.25 + (-d-1)*2.0 : 0.25 + (d-1)*1.2;
 }
@@ -1777,20 +1780,21 @@ function pickOutfit(r){
   let combos = [{items:[], w:0}];
   lists.forEach(L=>{ const next=[]; combos.forEach(c=>L.forEach(x=>next.push({items:c.items.concat(x?x.i:null), w:c.w+(x?x.w:0)}))); combos = next; });
   // 半袖（暖かさ1）の上には、ニットやコートのような厚い上着（3以上）を重ねない
-  combos = combos.filter(c=>{ const t = c.items[0], o = c.items[1]; return !(t && o && t.warmth <= 1 && o.warmth >= 3); });
+  combos = combos.filter(c=>{ const t = c.items[0], o = c.items[1]; return !(t && o && t.cat==="top" && t.warmth <= 1 && o.warmth >= 3); });
   // 外に行くほど暖かく（厚く）する：中 ≦ 外 ＜ 上着
   combos = combos.filter(c=>{ const t = c.items[0], o = c.items[1]; return !(t && o && (t === o || (wv(t) >= wv(o) && !(t.warmth >= 4 && o.warmth >= 4)) || (t.alsoOuter && !isShirt(t) && t.warmth >= 3))); });   // 厚手ニット（4）の上にウールコート（4）は同じ厚さでもいい   // ジップパーカーなど上着にもなる服の上には、さらに上着を重ねない
   const style0 = prefs.style && prefs.style !== "any" ? prefs.style : null;
   // 中の服を決める（外の服ごとに、いちばん合うものを1枚）
   const midCache = new Map();
-  const pickMid = (t, st) => {
-    if(!t || t.cat !== "top" || isTee(t) || !(isShirt(t) || isPull(t) || t.alsoOuter)) return {m:null, w:0};   // 中が要るのはシャツ・ニット・スウェット・前を開けて着る服。ヘンリーネックやフーディーは1枚で
-    const key = t.id + "|" + st; if(midCache.has(key)) return midCache.get(key);
+  const pickMid = (t, st, outer) => {
+    const crossTop = !!t && t.cat === "outer" && t.warmth <= 2;
+    if(!t || isTee(t) || !(crossTop || (t.cat === "top" && (isShirt(t) || isPull(t) || t.alsoOuter)))) return {m:null, w:0};
+    const key = t.id + "|" + st + "|" + (outer ? outer.id : "-"); if(midCache.has(key)) return midCache.get(key);
     const pull = isPull(t);
-    const ok = tops.filter(m=>m !== t && wv(m) <= wv(t) && (
-      (isTee(m) && m.warmth <= 2 && !(r.innerNeed && /タンク/.test(m.name||""))) ||   // Tシャツ・タンクトップ（ヒートテックの上にタンクトップは重ねない）
-      (pull && r.topNeed >= 3 && isShirt(m) && m.warmth >= 2 && !/半袖/.test(m.name||"")) ||   // ニットの中に長袖シャツ
-      (t.alsoOuter && !isShirt(m) && !isPull(m) && m.warmth <= 2)));   // 前を開けて着るシャツの中に、ヘンリーネックなどのカットソー
+    const ok = tops.filter(m=>m !== t && m !== outer && (crossTop ? m.warmth <= 2 && (isTee(m) || isShirt(m)) : wv(m) <= wv(t) && (
+      (isTee(m) && m.warmth <= 2 && !(r.innerNeed && /タンク/.test(m.name||""))) ||
+      (pull && r.topNeed >= 3 && isShirt(m) && m.warmth >= 2 && !/半袖/.test(m.name||"")) ||
+      (t.alsoOuter && !isShirt(m) && !isPull(m) && m.warmth <= 2))));   // 前を開けて着るシャツの中に、ヘンリーネックなどのカットソー
     let best = null, bs = Infinity;
     ok.forEach(m=>{ let s = Math.abs(m.warmth - midNeed)*0.3 + recentPenalty(m)*0.5 + dayJitter(m);
       if(isShirt(m)) s += ["kirei","trad","euro"].includes(st) ? -0.15 : st === "mode" ? 0.05 : 0;
@@ -1802,7 +1806,7 @@ function pickOutfit(r){
   combos.forEach(c=>{ const t = c.items[0]; if(r.outerNeed && t && !c.items[1]){ c.noOuter = true; c.w += 0.35 + Math.max(0, r.topNeed + r.outerNeed - wv(t) - 1)*2.0; } });   // 上着なしは、トップスの厚さが足りないほど点を引く
   if(!combos.length) combos = [{items:[null,null,null,null,null,null,null], w:0}];
   combos.forEach(c=>{ const vis = c.items.slice(0,4); const st = style0 || mainStyleOf(vis);
-    const md = pickMid(c.items[0], st); c.items[6] = md.m; c.w += md.w;
+    const md = pickMid(c.items[0], st, c.items[1]); c.items[6] = md.m; c.w += md.w;
     c.j = judgeOutfit(vis, st, md.m); c.score = c.w + layerPen(c.items, r) + c.j.pen + vis.reduce((a,i)=>a + recentPenalty(i) + dayJitter(i), 0);
     if(md.m && isShirt(md.m) && isPull(c.items[0])) c.j = {...c.j, why: c.j.why.concat([["重ね着", "ニットの下にシャツを着て、襟を首元から出す組み方。顔も体も情報量が控えめなら、服で少し情報を足すとバランスが取れます。"]])}; });
   combos.sort((a,b)=>a.score-b.score);
