@@ -1734,12 +1734,12 @@ function rememberOutfit(outfit){
   LS.set("kn.hist", hist);
 }
 function cands(cat, need, rain){
-  const items = activeCloset().filter(i=>!i.noUse && (i.cat===cat || (cat==="outer" && i.cat==="top" && i.alsoOuter && i.warmth >= 3 && !/シャツ/.test(i.name||"")) ||   // ジップパーカーなど厚手の羽織りは上着にもなる（シャツは上着にしない）
-    (cat==="top" && i.cat==="inner" && i.alsoTop && need >= 2)));   // ヒートテックTを1枚で着るのは涼しい日だけ
+  const items = activeCloset().filter(i=>!i.noUse && i.cat===cat);   // カテゴリは厳密に分ける（アウターがトップス枠・トップスがアウター枠に入らない）   // ジップパーカーなど厚手の羽織りは上着にもなる（シャツは上着にしない）
+
   if(!items.length || !need) return [null];
   // 暖かさは±1までなら「ほぼ合っている」として軽く見る（服の厚さだけで選ばれないように）。
   // それより外れると重くし、寒い側に外れるほうを厚手側より重く見る
-  // ・トップスは薄い側には甘くしない（長袖の日に半袖、をニットの羽織りでごまかさない）
+  
   // ・パンツは厚い側に+1まで自由（少し厚いパンツは問題になりにくい）
   const score = i => { const d = (cat==="top" ? Math.max(1, i.warmth) : i.warmth) - need; let base;   // タンクトップ（0）も1枚で着るときは半袖と同じ扱い
     if(cat==="top" && d < 0) base = d === -1 && i.warmth >= 2 ? 0.4 : -d*1.5;   // 長袖（シャツ・ロンT）は1段薄くても上着で補える。半袖は甘くしない
